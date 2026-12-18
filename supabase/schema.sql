@@ -108,5 +108,13 @@ create policy "availability: 본인·모집 중일 때만 수정" on public.avai
   with check (user_id = auth.uid()
     and exists (select 1 from public.meetings m where m.id = meeting_id and m.status = 'open'));
 
+-- ── API 역할 권한 (D-01) ─────────────────────────────────
+-- 새 Supabase 프로젝트는 테이블을 API 역할에 자동 공개하지 않는다. 로그인 사용자에게만 열고, 행 단위 제한은 위 RLS가 맡는다.
+grant usage on schema public to authenticated;
+grant select, update on public.profiles to authenticated;
+grant select, insert, update, delete on public.meetings to authenticated;
+grant select, insert on public.members to authenticated;
+grant select, insert, update on public.availability to authenticated;
+
 -- ── 실시간 ───────────────────────────────────────────────
 alter publication supabase_realtime add table public.meetings, public.members, public.availability;

@@ -102,9 +102,8 @@ teamplan/
   src/
     lib/supabase.js     클라이언트 생성
     lib/slots.js        순수 로직 (+ slots.test.js)
-    lib/api.js          DB 호출 모음
     pages/Login.jsx · Home.jsx · NewMeeting.jsx · Meeting.jsx
-    components/Grid.jsx · TopSlots.jsx
+    components/Grid.jsx   (추천 Top 3는 Meeting.jsx 안에 — 20줄 남짓이라 파일 분리 안 함)
     App.jsx · main.jsx
   supabase/schema.sql   테이블·트리거·RLS
   scripts/rls-test.mjs  권한 테스트
@@ -119,3 +118,6 @@ teamplan/
 | 12-18 | `countOverlap`에 meeting 인자 추가 | 범위 밖 키를 버리려면(TC-07) 모임 범위가 필요 | TC-07 |
 | 12-18 | 모임 SELECT 정책에 `host_id = 나` 추가 | 방 생성 직후 참여 트리거보다 먼저 결과를 읽을 때 방장이 자기 모임을 못 읽는 경우 방지 | `supabase/schema.sql` |
 | 12-18 | availability → members 복합 외래키 | "참여자만 칠한다"를 정책이 아닌 구조로 강제 | `supabase/schema.sql` |
+| 12-18 | `lib/api.js` 제거 | DB 호출이 화면마다 2–5개뿐이라 한 곳에 모을 이득보다 왔다 갔다 읽는 비용이 큼 | `src/pages/*` |
+| 12-18 | 모임 생성 시 id를 브라우저에서 생성(`crypto.randomUUID`) | insert 직후 select 없이 바로 `/m/:id`로 이동 → 참여 트리거와 읽기 정책 순서 문제를 피함 | `NewMeeting.jsx` |
+| 12-18 | 칸 위에서는 터치 스크롤을 막음(`touch-action: none`) | 모바일에서 드래그 칠하기와 스크롤이 충돌. 가로 스크롤은 날짜 머리글·시간 열에서 | `Grid.jsx`, TC-24 |

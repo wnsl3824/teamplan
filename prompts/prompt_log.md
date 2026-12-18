@@ -95,3 +95,18 @@
 - 결과 요약: U1 골격(Vite+React+Tailwind), U3 slots.js를 테스트 먼저 작성(TDD, 12개 통과), U2 schema.sql(테이블·트리거·RLS·Realtime). topSlots 기준을 "같은 사람들"로 바꾼 결정 기록.
 - 나의 판단: (직접 작성 — topSlots 기준 변경에 동의하는지, schema.sql을 읽고 확인한 점)
 - 관련 산출물: src/lib/slots.js, src/lib/slots.test.js, supabase/schema.sql, docs/02_design.md §10
+
+## P12 · 2026-12-18 · 구현
+- 도구 · 모델 · 대화 창: Claude Code · Claude Opus 5.5 · 대화 1
+- 프롬프트:
+  (Supabase 데이터 API 화면 캡처 첨부) / 확인해봐 / 확인해봐 / 확인해봐
+- 결과 요약: .env.local 점검(URL 예시값 남음 지적 → 수정 후 재확인). 연결 시 `42501 permission denied` 발견 → 원인: 새 프로젝트는 테이블 자동 GRANT 없음(D-01). GRANT 추가 후 DB 흐름 스모크 테스트(확정 후 칠하기 거부, 비로그인 거부) 통과.
+- 나의 판단: (직접 작성 — GRANT 구문을 직접 SQL Editor에서 실행하며 확인한 점)
+- 관련 산출물: supabase/schema.sql, docs/05_defects.md D-01
+
+## P13 · 2026-12-18 · 구현 · 테스트
+- 도구 · 모델 · 대화 창: Claude Code · Claude Opus 5.5 · 대화 1 (P12 이어서, AI가 자체 진행)
+- 프롬프트: (사용자 추가 프롬프트 없음 — P11 "구현 시작" 범위 안에서 U4–U9 진행)
+- 결과 요약: 로그인·목록·모임 만들기·모임 보드(칠하기·히트맵·실시간·추천·확정·삭제) 구현. 내장 브라우저로 TC-17·19·20·21 확인 중 D-02(드래그 저장 값 되돌아감) 발견·수정. 권한 테스트 스크립트로 TC-11–16 전부 통과.
+- 나의 판단: (직접 작성 — 화면을 직접 써 보고 고칠 점)
+- 관련 산출물: src/, scripts/rls-test.mjs, docs/03_test_plan.md, docs/05_defects.md D-02
