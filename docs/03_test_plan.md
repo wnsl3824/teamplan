@@ -13,16 +13,16 @@
 
 | TC | FR | 종류 | 시나리오 | 기대 결과 | 결과 |
 |---|---|---|---|---|---|
-| TC-01 | FR-02 | 자동 | `validateMeeting` 제목 0자 / 51자 | 오류 | |
-| TC-02 | FR-02 | 자동 | 날짜 범위 14일 / 15일 | 통과 / 오류 | |
-| TC-03 | FR-02 | 자동 | 시작=끝, 시작>끝 | 오류 | |
-| TC-04 | FR-02 | 자동 | 요일 유형 0개 선택 | 오류 | |
-| TC-05 | FR-02 | 자동 | `buildSlots` 23:00–24:00 (end_min=1440) | `23:00`, `23:30` 두 칸, `24:00` 칸 없음 | |
-| TC-06 | FR-02 | 자동 | `buildSlots` weekly ['WED','MON'] | MON, WED 순 | |
-| TC-07 | FR-05 | 자동 | `countOverlap` 범위 밖 키 포함 | 무시됨 | |
-| TC-08 | FR-07 | 자동 | `topSlots` 모두 0명 | 빈 배열 | |
-| TC-09 | FR-07 | 자동 | `topSlots` 동점(인원 같음) | 길이 긴 구간 먼저, 같으면 이른 시간 | |
-| TC-10 | FR-07 | 자동 | `topSlots` 구간이 하루 끝에서 끝남 / 날짜 경계 | 날을 넘겨 이어 붙이지 않음 | |
+| TC-01 | FR-02 | 자동 | `validateMeeting` 제목 0자 / 51자 | 오류 | ✅ 12-18 Vitest |
+| TC-02 | FR-02 | 자동 | 날짜 범위 14일 / 15일 | 통과 / 오류 | ✅ 12-18 Vitest |
+| TC-03 | FR-02 | 자동 | 시작=끝, 시작>끝 | 오류 | ✅ 12-18 Vitest |
+| TC-04 | FR-02 | 자동 | 요일 유형 0개 선택 | 오류 | ✅ 12-18 Vitest |
+| TC-05 | FR-02 | 자동 | `buildSlots` 23:00–24:00 (end_min=1440) | `23:00`, `23:30` 두 칸, `24:00` 칸 없음 | ✅ 12-18 Vitest |
+| TC-06 | FR-02 | 자동 | `buildSlots` weekly ['WED','MON'] | MON, WED 순 | ✅ 12-18 Vitest |
+| TC-07 | FR-05 | 자동 | `countOverlap` 범위 밖 키 포함 | 무시됨 | ✅ 12-18 Vitest |
+| TC-08 | FR-07 | 자동 | `topSlots` 모두 0명 | 빈 배열 | ✅ 12-18 Vitest |
+| TC-09 | FR-07 | 자동 | `topSlots` 동점(인원 같음) | 길이 긴 구간 먼저, 같으면 이른 시간 | ✅ 12-18 Vitest |
+| TC-10 | FR-07 | 자동 | `topSlots` 구간이 하루 끝에서 끝남 / 날짜 경계 | 날을 넘겨 이어 붙이지 않음 | ✅ 12-18 Vitest |
 | TC-11 | FR-04 | 권한 | B가 A의 availability 행 update | 거부 | |
 | TC-12 | FR-06 | 권한 | 참여자 B가 meetings status 변경 | 거부(0행) | |
 | TC-13 | FR-06 | 권한 | 확정 후 A(방장)가 availability update | 거부 | |

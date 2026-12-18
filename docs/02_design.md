@@ -76,8 +76,8 @@ availability  meeting_id → meetings (on delete cascade) · user_id → profile
 |---|---|---|
 | `buildDays(type, input)` | 날짜 범위 또는 요일 선택 → `days[]` | 날짜 범위 최대 14일, 요일은 MON–SUN 순서로 정렬 |
 | `buildSlots(meeting)` | 모임 → 칸 키 2차원 배열 `[day][time]` | `start_min`부터 `end_min` 미만까지 30분 간격 |
-| `countOverlap(availabilities)` | `[{user_id, slots}]` → `Map<key, user_id[]>` | 모임 범위 밖 키는 무시 |
-| `topSlots(meeting, overlap, n=3)` | → `[{day, start, end, count, users}]` | 하루 안에서 같은 가능자 수가 이어지는 구간; 정렬: 인원↓ → 길이↓ → 날짜·시각↑; 0명 구간 제외 |
+| `countOverlap(meeting, availabilities)` | `[{user_id, slots}]` → `Map<key, user_id[]>` | 모임 범위 밖 키는 무시 |
+| `topSlots(meeting, overlap, n=3)` | → `[{day, start, end, count, users}]` | 하루 안에서 **같은 사람들**이 이어지는 구간(→ §10); 정렬: 인원↓ → 길이↓ → 날짜·시각↑; 0명 구간 제외 |
 | `validateMeeting(form)` | → `{ok, errors}` | FR-02 인수 기준 |
 
 ## 7. 실시간
@@ -110,3 +110,12 @@ teamplan/
   scripts/rls-test.mjs  권한 테스트
   docs/ · prompts/
 ```
+
+## 10. 구현 중 바꾼 결정
+
+| 날짜 | 바꾼 것 | 이유 | 근거 |
+|---|---|---|---|
+| 12-18 | `topSlots` 구간 기준: "같은 인원 수" → "같은 사람들" | 테스트를 먼저 쓰다 보니 A(10–11시)·B(11–12시)처럼 인원 수는 1명으로 같아도 사람이 다른 구간이 하나로 합쳐져 명단을 정할 수 없음 | `slots.test.js` "같은 인원 수라도 사람이 바뀌면 다른 구간이다" |
+| 12-18 | `countOverlap`에 meeting 인자 추가 | 범위 밖 키를 버리려면(TC-07) 모임 범위가 필요 | TC-07 |
+| 12-18 | 모임 SELECT 정책에 `host_id = 나` 추가 | 방 생성 직후 참여 트리거보다 먼저 결과를 읽을 때 방장이 자기 모임을 못 읽는 경우 방지 | `supabase/schema.sql` |
+| 12-18 | availability → members 복합 외래키 | "참여자만 칠한다"를 정책이 아닌 구조로 강제 | `supabase/schema.sql` |

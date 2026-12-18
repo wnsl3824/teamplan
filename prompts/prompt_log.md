@@ -87,3 +87,11 @@
 - 결과 요약: docs/01_requirements.md, 02_design.md, 03_test_plan.md(FR→TC 추적), 이 기록 초안, 구현 계획 작성.
 - 나의 판단: (직접 작성)
 - 관련 산출물: docs/01–03, docs/04_impl_plan.md
+
+## P11 · 2026-12-18 · 구현
+- 도구 · 모델 · 대화 창: Claude Code · Claude Opus 5.5 · 대화 1
+- 프롬프트:
+  구현 시작
+- 결과 요약: U1 골격(Vite+React+Tailwind), U3 slots.js를 테스트 먼저 작성(TDD, 12개 통과), U2 schema.sql(테이블·트리거·RLS·Realtime). topSlots 기준을 "같은 사람들"로 바꾼 결정 기록.
+- 나의 판단: (직접 작성 — topSlots 기준 변경에 동의하는지, schema.sql을 읽고 확인한 점)
+- 관련 산출물: src/lib/slots.js, src/lib/slots.test.js, supabase/schema.sql, docs/02_design.md §10
