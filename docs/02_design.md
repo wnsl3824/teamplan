@@ -1,0 +1,112 @@
+# 02. 설계 — 팀플타임
+
+> 공정: 설계 · 작성일: 2026-12-18 · 입력: `01_requirements.md` · 관련 프롬프트: P08–P09
+
+## 1. 기술 스택과 선택 이유
+
+| 영역 | 선택 | 이유 |
+|---|---|---|
+| 프런트 | React + Vite + Tailwind CSS | 6강 실습 구성. 화면 4개 규모에 충분 |
+| 라우팅 | react-router | `/m/:id` 초대 링크와 로그인 후 복귀(FR-03) |
+| 백엔드 | Supabase (Auth · Postgres · RLS · Realtime) | 8강 실습 구성. 별도 서버 없이 권한을 DB에서 강제(NFR-01) |
+| 배포 | Vercel (Hobby) | GitHub push → 자동 배포 |
+| 테스트 | Vitest + Node 권한 테스트 스크립트 | 순수 함수 경계값 / RLS 거부 증거 |
+
+## 2. 화면 (라우트)
+
+| 경로 | 화면 | FR | 비로그인 시 |
+|---|---|---|---|
+| `/login` | 로그인·회원가입 탭 (가입 시 닉네임) | FR-01 | — |
+| `/` | 내 모임 목록 | FR-08 | `/login` |
+| `/new` | 모임 만들기 | FR-02 | `/login` |
+| `/m/:id` | 모임 보드: 참여하기 → 칠하기·히트맵·명단·추천·확정·삭제 | FR-03–07, 09 | `/login?next=/m/:id` |
+
+## 3. 데이터 구조
+
+```
+profiles      id uuid PK (= auth.users.id) · nickname text(1–20)
+meetings      id uuid PK · title text(1–50) · type 'dates'|'weekly'
+              · days text[]        -- dates: ['2026-12-22', ...]  weekly: ['MON','WED', ...]
+              · start_min int · end_min int   -- 하루 중 분(0–1440), 30의 배수, start<end
+              · host_id uuid → profiles · status 'open'|'confirmed'
+              · confirmed_day text null · confirmed_start int null · confirmed_end int null
+              · created_at
+members       meeting_id → meetings (on delete cascade) · user_id → profiles · PK(meeting_id, user_id)
+availability  meeting_id → meetings (on delete cascade) · user_id → profiles
+              · slots text[] · updated_at · PK(meeting_id, user_id)
+```
+
+**칸 키**: `"<day> <HH:MM>"` — 예) `"2026-12-22 14:00"`, `"MON 14:00"`. 두 유형이 같은 키 형식을 쓰므로 칠하기·겹침·추천·실시간 코드가 하나다.
+
+**사람당 1행(slots 배열)을 고른 이유**: 칸당 1행이면 드래그 한 번에 수십 번 insert/delete가 일어나고 실시간 이벤트도 그만큼 온다. 배열이면 드래그 끝에 upsert 1회, 이벤트 1개. 내 행은 나만 쓰므로 동시 수정 충돌이 없다.
+
+**트리거**
+- `auth.users` insert → `profiles` 생성 (가입 시 넘긴 nickname 사용)
+- `meetings` insert → 방장을 `members`에 추가
+
+## 4. 권한 (RLS)
+
+`is_member(meeting_id)` = 현재 사용자가 그 모임 members에 있는가 (security definer 함수, RLS 재귀 방지)
+
+| 테이블 | SELECT | INSERT | UPDATE | DELETE |
+|---|---|---|---|---|
+| profiles | 로그인 사용자 | (트리거) | 본인 | — |
+| meetings | `is_member` | `host_id = 나` | `host_id = 나` | `host_id = 나` |
+| members | `is_member` | `user_id = 나` (링크=초대) | — | — |
+| availability | `is_member` | `user_id = 나` AND 모임 `status='open'` AND `is_member` | 같은 조건 | — |
+
+**설계 중 바꾼 결정**: "확정 후 칠하기 잠금"을 처음엔 화면에서만 막으려 했으나, API 직접 호출로 우회 가능하므로 availability의 INSERT/UPDATE 정책에 `status='open'` 조건으로 옮겼다(NFR-01).
+
+**참여 전 모임 정보**: 참여 전에는 `is_member`가 거짓이라 제목을 읽을 수 없다. 화면은 "초대받은 모임에 참여하시겠어요?"만 보여주고, 참여(members insert) 후 데이터를 불러온다.
+
+## 5. 상태 전이
+
+| 현재 | 이벤트 | 주체 | 다음 | 부수 효과 / 강제 위치 |
+|---|---|---|---|---|
+| open | 칸 칠하기·지우기 | 참여자 | open | 모두의 히트맵 실시간 갱신 |
+| open | 확정(같은 날 연속 구간) | 방장 | confirmed | 확정 배너, 칠하기 잠금 / RLS: 방장만 UPDATE |
+| open | 확정 | 방장 아님 | open | 거부 (버튼 없음 + RLS) |
+| confirmed | 칸 칠하기 | 누구든 | confirmed | 거부 (UI 잠금 + RLS) |
+| confirmed | 확정 취소 | 방장 | open | confirmed_* null, 잠금 해제 |
+| any | 모임 삭제 | 방장 | (삭제) | members·availability cascade 삭제 |
+
+## 6. 핵심 로직 (`src/lib/slots.js`, 순수 함수)
+
+| 함수 | 입력 → 출력 | 규칙 |
+|---|---|---|
+| `buildDays(type, input)` | 날짜 범위 또는 요일 선택 → `days[]` | 날짜 범위 최대 14일, 요일은 MON–SUN 순서로 정렬 |
+| `buildSlots(meeting)` | 모임 → 칸 키 2차원 배열 `[day][time]` | `start_min`부터 `end_min` 미만까지 30분 간격 |
+| `countOverlap(availabilities)` | `[{user_id, slots}]` → `Map<key, user_id[]>` | 모임 범위 밖 키는 무시 |
+| `topSlots(meeting, overlap, n=3)` | → `[{day, start, end, count, users}]` | 하루 안에서 같은 가능자 수가 이어지는 구간; 정렬: 인원↓ → 길이↓ → 날짜·시각↑; 0명 구간 제외 |
+| `validateMeeting(form)` | → `{ok, errors}` | FR-02 인수 기준 |
+
+## 7. 실시간
+
+- `/m/:id`에서 채널 1개 구독: `availability`(filter `meeting_id=eq.<id>`), `meetings`(filter `id=eq.<id>`)의 postgres_changes.
+- 이벤트 수신 시 해당 행만 로컬 상태에 반영 → 히트맵 재계산.
+- Realtime은 RLS를 따르므로 참여자만 이벤트를 받는다.
+
+## 8. 오류 처리
+
+| 상황 | 처리 |
+|---|---|
+| 저장 실패(네트워크·RLS 거부) | 토스트 "저장하지 못했어요" + 서버 값으로 되돌림 (NFR-05) |
+| 확정된 모임에서 칠하기 | 표가 잠금 표시, 클릭 무시 |
+| 없는 모임 / 삭제된 모임 | "모임을 찾을 수 없어요" + 목록으로 |
+| 세션 만료 | `/login?next=현재경로` |
+
+## 9. 폴더 구조
+
+```
+teamplan/
+  src/
+    lib/supabase.js     클라이언트 생성
+    lib/slots.js        순수 로직 (+ slots.test.js)
+    lib/api.js          DB 호출 모음
+    pages/Login.jsx · Home.jsx · NewMeeting.jsx · Meeting.jsx
+    components/Grid.jsx · TopSlots.jsx
+    App.jsx · main.jsx
+  supabase/schema.sql   테이블·트리거·RLS
+  scripts/rls-test.mjs  권한 테스트
+  docs/ · prompts/
+```
