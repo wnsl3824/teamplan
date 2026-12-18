@@ -7,9 +7,9 @@
 
 | 문서 | 내용 |
 |---|---|
-| [01_requirements.md](docs/01_requirements.md) | 사용자·문제, FR-01–09와 인수 기준, Won't |
+| [01_requirements.md](docs/01_requirements.md) | 사용자·문제, FR-01–10과 인수 기준, Won't, 요구 변경 기록(CR) |
 | [02_design.md](docs/02_design.md) | 화면·데이터·권한(RLS)·상태 전이·핵심 로직, 구현 중 바꾼 결정 |
-| [03_test_plan.md](docs/03_test_plan.md) | TC-01–25와 FR 추적 매트릭스, 결과 |
+| [03_test_plan.md](docs/03_test_plan.md) | TC-01–28과 FR 추적 매트릭스, 결과 |
 | [04_impl_plan.md](docs/04_impl_plan.md) | 구현 단위 U1–U11 |
 | [05_defects.md](docs/05_defects.md) | 결함 기록(원인 공정·재발 방지) |
 | [06_code_review.md](docs/06_code_review.md) | 코드 재검토 2회 결과와 수정 내역 |
