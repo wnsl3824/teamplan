@@ -1,0 +1,10 @@
+# npm test — 2026-12-18 20:57 (KST)
+
+ RUN  v5.1.2 C:/Users/wnsl3/OneDrive/바탕 화면/바이브코딩 기말/teamplan
+
+
+ Test Files  1 passed (1)
+      Tests  17 passed (17)
+   Start at  20:57:32
+   Duration  133ms (import 36%, transform 30%, tests 22%, worker 11%, environment 1%)
+
