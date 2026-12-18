@@ -44,7 +44,7 @@ r = await B.sb.from('availability').upsert({ meeting_id: mid, user_id: A.id, slo
 check('TC-11', 'B가 A 이름으로 upsert → 거부', denied(r), why(r))
 
 // TC-12 참여자가 확정
-r = await B.sb.from('meetings').update({ status: 'confirmed', confirmed_day: 'MON', confirmed_start: 600, confirmed_end: 630 }).eq('id', mid).select()
+r = await B.sb.from('meetings').update({ status: 'confirmed', confirmed: ['MON 10:00', 'MON 11:00'] }).eq('id', mid).select()
 check('TC-12', 'B(참여자)가 확정 → 거부', denied(r), why(r))
 
 // TC-14 비참여자 읽기
@@ -68,8 +68,10 @@ r = await anon.from('meetings').select('*')
 check('TC-16', '비로그인이 모임 읽기 → 거부', denied(r), why(r))
 
 // TC-13 확정 후 칠하기
-r = await A.sb.from('meetings').update({ status: 'confirmed', confirmed_day: 'MON', confirmed_start: 600, confirmed_end: 630 }).eq('id', mid).select()
+r = await A.sb.from('meetings').update({ status: 'confirmed', confirmed: ['MON 10:00', 'MON 11:00'] }).eq('id', mid).select()
 check('정상', 'A(방장)가 확정', r.data?.length === 1, why(r))
+r = await A.sb.from('meetings').update({ status: 'confirmed', confirmed: [] }).eq('id', mid).select()
+check('DB', '확정됨인데 확정 칸 0개 → 거부', denied(r), why(r))
 r = await A.sb.from('availability').upsert({ meeting_id: mid, user_id: A.id, slots: [] }).select()
 check('TC-13', '확정 후 방장도 칠하기 → 거부', denied(r), why(r))
 r = await B.sb.from('availability').upsert({ meeting_id: mid, user_id: B.id, slots: ['MON 11:00'] }).select()

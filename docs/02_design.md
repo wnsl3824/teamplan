@@ -30,7 +30,7 @@ meetings      id uuid PK · title text(1–50) · type 'dates'|'weekly'
               · days text[]        -- dates: ['2026-12-22', ...]  weekly: ['MON','WED', ...]
               · start_min int · end_min int   -- 하루 중 분(0–1440), 30의 배수, start<end
               · host_id uuid → profiles · status 'open'|'confirmed'
-              · confirmed_day text null · confirmed_start int null · confirmed_end int null
+              · confirmed text[]   -- 확정된 칸 키 배열 (CR-03, 이전: confirmed_day/start/end 구간 1개)
               · created_at
 members       meeting_id → meetings (on delete cascade) · user_id → profiles · PK(meeting_id, user_id)
 availability  meeting_id → meetings (on delete cascade) · user_id → profiles
@@ -65,12 +65,13 @@ availability  meeting_id → meetings (on delete cascade) · user_id → profile
 | 현재 | 이벤트 | 주체 | 다음 | 부수 효과 / 강제 위치 |
 |---|---|---|---|---|
 | open | 칸 칠하기·지우기 | 참여자 | open | 모두의 히트맵 실시간 갱신 |
-| open | 확정(같은 날 연속 구간) | 방장 | confirmed | 확정 배너, 칠하기 잠금 / RLS: 방장만 UPDATE |
+| open | 확정(선택 칸 1개 이상, 여러 구간 가능) | 방장 | confirmed | 확정 배너(구간 묶음 표시), 칠하기 잠금 / RLS: 방장만 UPDATE / DB: confirmed면 칸 ≥1 |
+| confirmed | 확정 변경(칸 더하기·빼기 후 저장) | 방장 | confirmed | 기존 확정 칸이 선택된 채로 확정 모드 시작 |
 | open | 확정 | 방장 아님 | open | 거부 (버튼 없음 + RLS) |
 | confirmed | 칸 칠하기 | 누구든 | confirmed | 거부 (UI 잠금 + RLS) |
-| confirmed | 확정 취소 | 방장 | open | confirmed_* null, 잠금 해제 |
+| confirmed | 확정 취소 | 방장 | open | confirmed = '{}', 잠금 해제 |
 | open | 수정(제목·기간·시간) | 방장 | open | 범위 밖 칸은 표시·계산 제외(기록은 보존), 모두의 표 실시간 갱신 / RLS: 방장만 UPDATE |
-| confirmed | 수정(제목만) | 방장 | confirmed | 기간·시간 입력은 잠금 — 바꾸려면 확정 취소 먼저 (DB 제약: 확정 구간은 모임 범위 안) |
+| confirmed | 수정(제목만) | 방장 | confirmed | 기간·시간 입력은 잠금 — 바꾸려면 확정 취소 먼저 (확정 칸이 모임 범위 밖으로 나가는 것 방지 — CR-03 이후 DB 체크 대신 이 규칙이 막음. 이전: DB 제약: 확정 구간은 모임 범위 안) |
 | any | 수정 | 방장 아님 | (변화 없음) | 거부 (화면 안내 + RLS) |
 | any | 모임 삭제 | 방장 | (삭제) | members·availability cascade 삭제 |
 
@@ -82,6 +83,7 @@ availability  meeting_id → meetings (on delete cascade) · user_id → profile
 | `buildSlots(meeting)` | 모임 → 칸 키 2차원 배열 `[day][time]` | `start_min`부터 `end_min` 미만까지 30분 간격 |
 | `countOverlap(meeting, availabilities)` | `[{user_id, slots}]` → `Map<key, user_id[]>` | 모임 범위 밖 키는 무시 |
 | `topSlots(meeting, overlap, n=3)` | → `[{day, start, end, count, users}]` | 하루 안에서 **같은 사람들**이 이어지는 구간(→ §10); 정렬: 인원↓ → 길이↓ → 날짜·시각↑; 0명 구간 제외 |
+| `toRanges(meeting, keys)` | 칸 키 배열 → `[{day, start, end}]` | 같은 날 연속 칸을 한 구간으로 묶음, 모임 범위 밖 키 무시, 날짜·시각 순 (CR-03) |
 | `validateMeeting(form)` | → `{ok, errors}` | FR-02 인수 기준 |
 
 ## 7. 실시간
@@ -126,3 +128,4 @@ teamplan/
 | 12-18 | 모임 생성 시 id를 브라우저에서 생성(`crypto.randomUUID`) | insert 직후 select 없이 바로 `/m/:id`로 이동 → 참여 트리거와 읽기 정책 순서 문제를 피함 | `NewMeeting.jsx` |
 | 12-18 | ~~칸 위에서는 터치 스크롤을 막음~~ → 터치는 탭으로 칠하기, 스크롤 허용 | 처음 결정은 모바일에서 표를 넘길 수 없는 문제를 만듦(재검토 R2-1) | `Grid.jsx`, `06_code_review.md` R2-1 |
 | 12-18 | 내 행의 실시간 이벤트 무시, 저장 직렬화 | 저장 메아리·순서 역전이 최신 칠하기를 되돌림(재검토 R1-1·R1-2) | `06_code_review.md` |
+| 12-18 | 확정을 구간 1개 → 칸 키 배열로 (CR-03) | 여러 구간 확정 요구. 칠하기와 같은 형식이라 Grid·선택 코드 재사용 | `01_requirements.md` CR-03, `supabase/migrations/003_multi_confirm.sql` |

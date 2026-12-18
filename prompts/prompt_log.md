@@ -143,3 +143,19 @@
 - 결과 요약: 요구·설계·테스트 문서 먼저 수정(FR-10, 상태 전이 3줄, TC-26–28) → 테스트 먼저(TC-02 31일, TC-26) → 만들기 폼을 만들기/수정 공용 `MeetingForm.jsx`로 변경 → 권한 테스트 TC-27 추가. 로컬에서 TC-28과 실시간 수정 반영 확인. 31일 DB 제약은 사용자 SQL 실행 필요.
 - 나의 판단: (직접 작성)
 - 관련 산출물: src/pages/MeetingForm.jsx, src/lib/slots.js, scripts/rls-test.mjs, supabase/schema.sql
+
+## P18 · 2026-12-18 · 요구 분석 (요구 변경)
+- 도구 · 모델 · 대화 창: Claude Code · Claude Opus 5.5 · 대화 1
+- 프롬프트:
+  시간확정을 하게되면 한번의 드래그만 되게 되어 있는데 여러 곳을 확정 가능하게 만들어줘
+- 결과 요약: AI가 코드 전에 변경 설계 제시 — 확정 선택을 칠하기와 같은 조작으로, 저장을 칸 키 배열(confirmed text[])로, 확정 변경 버튼 추가. "확정 칸은 모임 범위 안" DB 체크를 잃는 트레이드오프를 명시.
+- 나의 판단: (직접 작성)
+- 관련 산출물: docs/01_requirements.md CR-03
+
+## P19 · 2026-12-18 · 설계 · 구현 · 테스트
+- 도구 · 모델 · 대화 창: Claude Code · Claude Opus 5.5 · 대화 1
+- 프롬프트:
+  그렇게 진행
+- 결과 요약: 문서 먼저(FR-06·07 AC, 상태 전이 "확정 변경", TC-12·21 수정, TC-29) → `toRanges` 테스트 먼저 → 스키마·마이그레이션(003) → 확정 UI 변경 → 권한 테스트에 "확정인데 칸 0개 거부" 추가.
+- 나의 판단: (직접 작성)
+- 관련 산출물: src/lib/slots.js toRanges, supabase/migrations/003_multi_confirm.sql, src/pages/Meeting.jsx, src/components/Grid.jsx

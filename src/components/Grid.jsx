@@ -1,7 +1,5 @@
 import { times, slotKey, fmt, dayLabel } from '../lib/slots'
 
-const inRange = (r, day, t) => r && r.day === day && t >= r.start && t < r.end
-
 // 표 한 칸 = 30분. 색 농도 = 가능 인원 / 전체 인원 (FR-05), 파란 테두리 = 내가 칠한 칸 (FR-04)
 export default function Grid({ meeting, overlap, total, mine, sel, confirmed, locked, onDown, onMove, onFocus }) {
   const ts = times(meeting)
@@ -39,8 +37,8 @@ export default function Grid({ meeting, overlap, total, mine, sel, confirmed, lo
               {meeting.days.map(d => {
                 const key = slotKey(d, t)
                 const n = overlap.get(key)?.length ?? 0
-                const ring = inRange(confirmed, d, t) ? 'ring-2 ring-amber-500'
-                  : inRange(sel, d, t) ? 'ring-2 ring-amber-400'
+                const ring = confirmed?.has(key) ? 'ring-2 ring-amber-500'
+                  : sel?.has(key) ? 'ring-2 ring-amber-500 bg-amber-200'
                   : mine.has(key) ? 'ring-2 ring-inset ring-indigo-500' : ''
                 return (
                   <td key={d} data-key={key} data-day={d} data-t={t}

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { safeNext } from './safeNext.js'
-import { buildDays, buildSlots, countOverlap, topSlots, validateMeeting, formFromMeeting, editableFields } from './slots.js'
+import { buildDays, buildSlots, countOverlap, topSlots, validateMeeting, formFromMeeting, editableFields, toRanges } from './slots.js'
 
 const base = { title: '발표 준비', type: 'dates', from: '2026-12-22', to: '2026-12-26', weekdays: [], start_min: 540, end_min: 1320 }
 
@@ -107,5 +107,20 @@ describe('모임 수정 (FR-10)', () => {
   it('TC-26 모집 중이면 전부, 확정되면 제목만 수정 가능', () => {
     expect(editableFields({ status: 'open' })).toEqual({ title: true, range: true })
     expect(editableFields({ status: 'confirmed' })).toEqual({ title: true, range: false })
+  })
+})
+
+describe('toRanges (FR-06 여러 구간 확정, CR-03)', () => {
+  const mm = { days: ['2026-12-21', '2026-12-23'], start_min: 600, end_min: 720 } // 10:00–12:00
+  it('TC-29 같은 날 연속 칸은 묶고, 떨어진 칸·다른 날은 나눈다 (순서 무관)', () => {
+    expect(toRanges(mm, ['2026-12-23 10:00', '2026-12-21 10:30', '2026-12-21 10:00', '2026-12-21 11:30'])).toEqual([
+      { day: '2026-12-21', start: 600, end: 660 },
+      { day: '2026-12-21', start: 690, end: 720 },
+      { day: '2026-12-23', start: 600, end: 630 },
+    ])
+  })
+  it('TC-29 범위 밖 키는 무시, 빈 배열은 빈 결과', () => {
+    expect(toRanges(mm, ['2026-12-21 12:00', '2026-12-22 10:00', 'MON 10:00'])).toEqual([])
+    expect(toRanges(mm, [])).toEqual([])
   })
 })

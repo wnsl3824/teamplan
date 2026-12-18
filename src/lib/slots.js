@@ -91,3 +91,18 @@ export function formFromMeeting(m) {
 
 // 확정된 모임은 기간·시간을 바꾸면 확정 구간이 범위 밖이 될 수 있어 제목만 허용
 export const editableFields = m => ({ title: true, range: m.status === 'open' })
+
+// CR-03: 칸 키 배열 → 같은 날 연속 칸을 묶은 구간들. 모임 범위 밖 키는 버린다
+export function toRanges(meeting, keys) {
+  const set = new Set(keys)
+  const out = []
+  for (const day of meeting.days) {
+    let cur = null
+    for (const t of times(meeting)) {
+      if (!set.has(slotKey(day, t))) { cur = null; continue }
+      if (cur) cur.end = t + STEP
+      else out.push(cur = { day, start: t, end: t + STEP })
+    }
+  }
+  return out
+}

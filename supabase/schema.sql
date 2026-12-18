@@ -19,17 +19,11 @@ create table public.meetings (
   end_min int not null check (end_min <= 1440 and end_min % 30 = 0),
   host_id uuid not null default auth.uid() references public.profiles on delete cascade,
   status text not null default 'open' check (status in ('open', 'confirmed')),
-  confirmed_day text,
-  confirmed_start int,
-  confirmed_end int,
+  confirmed text[] not null default '{}' check (cardinality(confirmed) <= 1488),  -- 확정된 칸 키 (CR-03)
   created_at timestamptz not null default now(),
   check (start_min < end_min),
-  -- open이면 확정값 없음 / confirmed면 모임 범위 안의 같은 날 구간
-  check (
-    (status = 'open' and confirmed_day is null and confirmed_start is null and confirmed_end is null)
-    or (status = 'confirmed' and confirmed_day = any(days)
-        and confirmed_start >= start_min and confirmed_end <= end_min and confirmed_start < confirmed_end)
-  )
+  -- open이면 확정 칸 없음 / confirmed면 1개 이상
+  constraint meetings_status_confirmed check ((status = 'open') = (cardinality(confirmed) = 0))
 );
 
 create table public.members (

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams, Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
-import { STEP, fmt, dayLabel, countOverlap, topSlots } from '../lib/slots'
+import { fmt, dayLabel, countOverlap, topSlots, toRanges, slotKey, times } from '../lib/slots'
 import Grid from '../components/Grid'
 
 const rangeText = r => `${dayLabel(r.day)} ${fmt(r.start)}–${fmt(r.end)}`
@@ -23,7 +23,7 @@ export default function Meeting({ user }) {
   const [mine, setMine] = useState(new Set()) // 내가 칠하는 중인 값
   const [focus, setFocus] = useState(null)
   const [confirmMode, setConfirmMode] = useState(false)
-  const [sel, setSel] = useState(null) // 확정할 구간 { day, start, end }
+  const [sel, setSel] = useState(null) // 확정 모드에서 고른 칸 키 Set (CR-03: 여러 구간)
   const [toast, setToast] = useState('')
   const drag = useRef(null)
   const mineRef = useRef(mine)
@@ -85,16 +85,18 @@ export default function Meeting({ user }) {
   const locked = meeting?.status === 'confirmed'
   const isHost = meeting?.host_id === me
 
-  function onDown({ key, day, t, touch }) {
+  function onDown({ key, touch }) {
     // 터치는 손을 뗄 때(탭) 처리한다. 스크롤로 바뀌면 pointercancel이 와서 버린다
     if (touch) {
       if (locked && !confirmMode) return flash('확정된 모임이라 칠할 수 없어요.')
-      drag.current = { tap: key, confirm: confirmMode, day, t }
+      drag.current = { tap: key, confirm: confirmMode }
       return
     }
     if (confirmMode) {
-      drag.current = { confirm: true, day, from: t }
-      return setSel({ day, start: t, end: t + STEP })
+      // 확정 선택도 칠하기처럼: 누른 칸의 반대 상태로 드래그한 칸을 더하거나 뺀다
+      const add = !sel.has(key)
+      drag.current = { confirm: true, add }
+      return setSel(s => toggled(s, key, add))
     }
     if (locked) return flash('확정된 모임이라 칠할 수 없어요.')
     const add = !mineRef.current.has(key)
@@ -102,14 +104,10 @@ export default function Meeting({ user }) {
     setMineNow(toggled(mineRef.current, key, add))
   }
 
-  function onMove({ key, day, t }) {
+  function onMove({ key }) {
     const d = drag.current
     if (!d || d.tap) return
-    if (d.confirm) {
-      // 확정은 같은 날 연속 구간만
-      if (day === d.day) setSel({ day, start: Math.min(d.from, t), end: Math.max(d.from, t) + STEP })
-      return
-    }
+    if (d.confirm) return setSel(s => toggled(s, key, d.add))
     setMineNow(toggled(mineRef.current, key, d.add))
   }
 
@@ -120,12 +118,7 @@ export default function Meeting({ user }) {
       if (!d) return
       if (d.tap) {
         if (e.type === 'pointercancel') return // 탭이 아니라 스크롤이었음
-        if (d.confirm) {
-          // 같은 날을 다시 탭하면 구간을 넓히고, 다른 날이면 새로 시작
-          return setSel(s => s?.day === d.day
-            ? { day: d.day, start: Math.min(s.start, d.t), end: Math.max(s.end, d.t + STEP) }
-            : { day: d.day, start: d.t, end: d.t + STEP })
-        }
+        if (d.confirm) return setSel(s => toggled(s, d.tap, !s.has(d.tap)))
         setMineNow(toggled(mineRef.current, d.tap, !mineRef.current.has(d.tap)))
       } else if (d.confirm) return
       const slots = [...mineRef.current].sort()
@@ -149,8 +142,21 @@ export default function Meeting({ user }) {
     setSel(null)
     flash(okMsg)
   }
-  const confirm = () => updateMeeting({ status: 'confirmed', confirmed_day: sel.day, confirmed_start: sel.start, confirmed_end: sel.end }, '시간을 확정했어요.')
-  const unconfirm = () => updateMeeting({ status: 'open', confirmed_day: null, confirmed_start: null, confirmed_end: null }, '확정을 취소했어요.')
+  function confirm() {
+    const inRange = new Set(meeting.days.flatMap(d => times(meeting).map(t => slotKey(d, t))))
+    const keys = [...sel].filter(k => inRange.has(k)).sort()
+    if (!keys.length) return flash('확정할 시간을 골라 주세요.')
+    updateMeeting({ status: 'confirmed', confirmed: keys }, locked ? '확정 시간을 바꿨어요.' : '시간을 확정했어요.')
+  }
+  const unconfirm = () => updateMeeting({ status: 'open', confirmed: [] }, '확정을 취소했어요.')
+  const startConfirm = () => { setConfirmMode(true); setSel(new Set(locked ? meeting.confirmed : [])) }
+  const stopConfirm = () => { setConfirmMode(false); setSel(null) }
+  // 추천 카드 → 그 구간을 선택에 더한다
+  const addRange = r => {
+    const keys = times({ start_min: r.start, end_min: r.end }).map(t => slotKey(r.day, t))
+    setSel(s => new Set([...(confirmMode ? s : locked ? meeting.confirmed : []), ...keys]))
+    setConfirmMode(true)
+  }
 
   async function remove() {
     if (!window.confirm('모임을 삭제할까요? 모든 참여자의 기록이 함께 사라지고 되돌릴 수 없어요.')) return
@@ -188,7 +194,7 @@ export default function Meeting({ user }) {
   )
 
   const name = uid => members.find(m => m.user_id === uid)?.nickname ?? '?'
-  const confirmed = locked && { day: meeting.confirmed_day, start: meeting.confirmed_start, end: meeting.confirmed_end }
+  const rangesText = keys => toRanges(meeting, keys).map(rangeText).join(', ')
   const focusUsers = focus ? overlap.get(focus) ?? [] : []
 
   return (
@@ -197,13 +203,13 @@ export default function Meeting({ user }) {
         <h1 className="text-lg font-semibold">{meeting.title}</h1>
         <div className="flex flex-wrap gap-2 text-sm">
           <button onClick={copyLink} className="rounded bg-slate-200 px-3 py-1">초대 링크 복사</button>
-          {isHost && !locked && (
-            <button onClick={() => { setConfirmMode(!confirmMode); setSel(null) }}
+          {isHost && (
+            <button onClick={confirmMode ? stopConfirm : startConfirm}
               className={`rounded px-3 py-1 ${confirmMode ? 'bg-amber-500 text-white' : 'bg-amber-100'}`}>
-              {confirmMode ? '확정 모드 끄기' : '시간 확정하기'}
+              {confirmMode ? (locked ? '변경 그만두기' : '확정 모드 끄기') : (locked ? '확정 변경' : '시간 확정하기')}
             </button>
           )}
-          {isHost && locked && <button onClick={unconfirm} className="rounded bg-amber-100 px-3 py-1">확정 취소</button>}
+          {isHost && locked && !confirmMode && <button onClick={unconfirm} className="rounded bg-amber-100 px-3 py-1">확정 취소</button>}
           {isHost && <Link to={`/m/${id}/edit`} className="rounded bg-slate-200 px-3 py-1">수정</Link>}
           {isHost && <button onClick={remove} className="rounded bg-red-100 px-3 py-1 text-red-700">삭제</button>}
         </div>
@@ -211,13 +217,13 @@ export default function Meeting({ user }) {
 
       {locked && (
         <div className="rounded-lg bg-amber-100 p-3 text-amber-900">
-          📌 확정된 시간: <b>{rangeText(confirmed)}</b> — 칠하기가 잠겼어요.
+          📌 확정된 시간: <b>{rangesText(meeting.confirmed)}</b> — 칠하기가 잠겼어요.
         </div>
       )}
       {confirmMode && (
         <div className="flex flex-wrap items-center gap-3 rounded-lg bg-amber-50 p-3 text-sm">
-          {sel ? <>선택: <b>{rangeText(sel)}</b> <button onClick={confirm} className="rounded bg-amber-500 px-3 py-1 text-white">이 시간으로 확정</button></>
-            : '표에서 같은 날의 시간을 드래그(모바일은 시작·끝 칸을 차례로 탭)하거나, 추천 시간을 눌러 고르세요.'}
+          {sel?.size ? <>선택: <b>{rangesText([...sel])}</b> <button onClick={confirm} className="rounded bg-amber-500 px-3 py-1 text-white">{locked ? '이대로 변경' : '이 시간들로 확정'}</button></>
+            : '확정할 칸을 드래그·클릭(모바일은 탭)하세요. 여러 날, 여러 구간을 고를 수 있고, 추천 시간을 누르면 더해져요.'}
         </div>
       )}
       {!locked && !confirmMode && <p className="text-sm text-slate-500">가능한 시간을 클릭·드래그(모바일은 탭)해서 칠하세요. 파란 테두리가 내 시간, 초록색이 진할수록 많은 사람이 가능해요.</p>}
@@ -225,7 +231,7 @@ export default function Meeting({ user }) {
       {/* 모바일에서는 추천·참여자를 긴 표 위에 둔다 (R2-2) */}
       <div className="flex flex-col-reverse gap-4 lg:flex-row">
         <Grid meeting={meeting} overlap={overlap} total={Math.max(members.length, 1)} mine={mine}
-          sel={sel} confirmed={confirmed} locked={locked && !confirmMode}
+          sel={confirmMode ? sel : null} confirmed={locked && !confirmMode ? new Set(meeting.confirmed) : null} locked={locked && !confirmMode}
           onDown={onDown} onMove={onMove} onFocus={setFocus} />
 
         <aside className="w-full space-y-4 lg:w-64">
@@ -235,8 +241,8 @@ export default function Meeting({ user }) {
               <ol className="space-y-2">
                 {top.map(r => (
                   <li key={`${r.day}${r.start}`}>
-                    <button disabled={!isHost || locked}
-                      onClick={() => { setConfirmMode(true); setSel(r) }}
+                    <button disabled={!isHost}
+                      onClick={() => addRange(r)}
                       className="w-full rounded border border-slate-200 p-2 text-left text-sm enabled:hover:bg-amber-50">
                       <b>{rangeText(r)}</b> · {r.count}명
                       <div className="text-xs text-slate-500">{r.users.map(name).join(', ')}</div>
