@@ -118,3 +118,12 @@
 - 결과 요약: GitHub CLI가 없어 배포는 뒤로 미루고 재검토 2회 진행. 1차(정확성·보안) 7건 수정, 2차(최적화·경계) 3건 수정·1건 검증·4건은 이유를 적고 보류. 모바일 스크롤 불가(R2-1)가 가장 큰 발견. 회귀 테스트 전부 통과.
 - 나의 판단: (직접 작성)
 - 관련 산출물: docs/06_code_review.md, src/pages/Meeting.jsx, src/components/Grid.jsx, src/lib/safeNext.js, supabase/schema.sql
+
+## P15 · 2026-12-18 · 배포 · 회고
+- 도구 · 모델 · 대화 창: Claude Code · Claude Opus 5.5 · 대화 1
+- 프롬프트:
+  https://github.com/wnsl3824/teamplan
+  (이후) https://teamplan-smoky.vercel.app
+- 결과 요약: 비공개 저장소에 push(키 파일 제외 확인). Vercel 배포 안내 → 배포 주소에서 초대 링크 리다이렉트·SPA 새로고침·콘솔 오류 없음 확인. R1-6 제약 미적용 발견(확인 방식 실수로 테스트 데이터 덮어씀 → 정리, 06에 기록). README 작성.
+- 나의 판단: (직접 작성)
+- 관련 산출물: README.md, docs/03_test_plan.md TC-25, docs/06_code_review.md
