@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams, Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { STEP, fmt, dayLabel, countOverlap, topSlots } from '../lib/slots'
@@ -30,12 +30,18 @@ export default function Meeting({ user }) {
   // 저장 시점에 렌더링을 기다리지 않고 최신 값을 읽도록 ref와 state를 함께 바꾼다
   const setMineNow = s => { mineRef.current = s; setMine(s) }
 
-  const flash = msg => { setToast(msg); setTimeout(() => setToast(''), 3000) }
+  const toastTimer = useRef()
+  const flash = msg => { clearTimeout(toastTimer.current); setToast(msg); toastTimer.current = setTimeout(() => setToast(''), 3000) }
+  const saveChain = useRef(Promise.resolve()) // 저장을 순서대로 보내 늦게 도착한 이전 저장이 최신 값을 덮지 않게 한다
+  const wasReady = useRef(false)
 
-  const load = useCallback(async () => {
+  // resetMine=false: 다른 사람이 참여했을 때처럼 내 칠하기 중인 값을 건드리면 안 되는 새로고침
+  const load = useCallback(async (resetMine = true) => {
     const { data: m, error } = await supabase.from('meetings').select('*').eq('id', id).maybeSingle()
     if (error) return setState('notfound') // 잘못된 id 형식 등
-    if (!m) return setState('join') // 아직 참여 전이라 RLS가 숨김 (또는 없는 모임)
+    // 아직 참여 전이라 RLS가 숨김(또는 없는 모임). 보고 있던 모임이 안 보이면 삭제된 것
+    if (!m) return setState(wasReady.current ? 'notfound' : 'join')
+    wasReady.current = true
     const [mem, av] = await Promise.all([
       supabase.from('members').select('user_id, profiles(nickname)').eq('meeting_id', id).order('joined_at'),
       supabase.from('availability').select('user_id, slots').eq('meeting_id', id),
@@ -44,7 +50,7 @@ export default function Meeting({ user }) {
     setMeeting(m)
     setMembers((mem.data ?? []).map(x => ({ user_id: x.user_id, nickname: x.profiles?.nickname ?? '?' })))
     setAvail(map)
-    if (!drag.current) setMineNow(new Set(map[me] ?? []))
+    if (resetMine && !drag.current) setMineNow(new Set(map[me] ?? []))
     setState('ready')
   }, [id, me])
 
@@ -57,10 +63,10 @@ export default function Meeting({ user }) {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'availability', filter: `meeting_id=eq.${id}` }, p => {
         const row = p.new
         if (!row?.user_id) return
-        setAvail(a => ({ ...a, [row.user_id]: row.slots }))
-        if (row.user_id === me && !drag.current) setMineNow(new Set(row.slots)) // 내 다른 탭에서 바꾼 경우
+        // 내 행의 실시간 이벤트는 내가 보낸 저장의 메아리라 무시한다. 순서가 늦게 오면 최신 칠하기를 되돌리기 때문
+        if (row.user_id !== me) setAvail(a => ({ ...a, [row.user_id]: row.slots }))
       })
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'members', filter: `meeting_id=eq.${id}` }, () => load())
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'members', filter: `meeting_id=eq.${id}` }, () => load(false))
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'meetings', filter: `id=eq.${id}` }, p => setMeeting(p.new))
       .subscribe()
     return () => { supabase.removeChannel(ch) }
@@ -79,7 +85,13 @@ export default function Meeting({ user }) {
   const locked = meeting?.status === 'confirmed'
   const isHost = meeting?.host_id === me
 
-  function onDown({ key, day, t }) {
+  function onDown({ key, day, t, touch }) {
+    // 터치는 손을 뗄 때(탭) 처리한다. 스크롤로 바뀌면 pointercancel이 와서 버린다
+    if (touch) {
+      if (locked && !confirmMode) return flash('확정된 모임이라 칠할 수 없어요.')
+      drag.current = { tap: key, confirm: confirmMode, day, t }
+      return
+    }
     if (confirmMode) {
       drag.current = { confirm: true, day, from: t }
       return setSel({ day, start: t, end: t + STEP })
@@ -92,7 +104,7 @@ export default function Meeting({ user }) {
 
   function onMove({ key, day, t }) {
     const d = drag.current
-    if (!d) return
+    if (!d || d.tap) return
     if (d.confirm) {
       // 확정은 같은 날 연속 구간만
       if (day === d.day) setSel({ day, start: Math.min(d.from, t), end: Math.max(d.from, t) + STEP })
@@ -102,15 +114,27 @@ export default function Meeting({ user }) {
   }
 
   useEffect(() => {
-    async function up() {
+    async function up(e) {
       const d = drag.current
       drag.current = null
-      if (!d || d.confirm) return
+      if (!d) return
+      if (d.tap) {
+        if (e.type === 'pointercancel') return // 탭이 아니라 스크롤이었음
+        if (d.confirm) {
+          // 같은 날을 다시 탭하면 구간을 넓히고, 다른 날이면 새로 시작
+          return setSel(s => s?.day === d.day
+            ? { day: d.day, start: Math.min(s.start, d.t), end: Math.max(s.end, d.t + STEP) }
+            : { day: d.day, start: d.t, end: d.t + STEP })
+        }
+        setMineNow(toggled(mineRef.current, d.tap, !mineRef.current.has(d.tap)))
+      } else if (d.confirm) return
       const slots = [...mineRef.current].sort()
-      const { error } = await supabase.from('availability')
-        .upsert({ meeting_id: id, user_id: me, slots, updated_at: new Date().toISOString() })
-      if (error) { flash('저장하지 못했어요. 서버 값으로 되돌렸어요.'); load() } // NFR-05
-      else setAvail(a => ({ ...a, [me]: slots }))
+      saveChain.current = saveChain.current.then(async () => {
+        const { error } = await supabase.from('availability')
+          .upsert({ meeting_id: id, user_id: me, slots, updated_at: new Date().toISOString() })
+        if (error) { flash('저장하지 못했어요. 서버 값으로 되돌렸어요.'); await load() } // NFR-05
+        else setAvail(a => ({ ...a, [me]: slots }))
+      })
     }
     window.addEventListener('pointerup', up)
     window.addEventListener('pointercancel', up)
@@ -140,6 +164,14 @@ export default function Meeting({ user }) {
     flash('초대 링크를 복사했어요. 단톡에 붙여넣으세요.')
   }
 
+  // 겹침·추천은 칸이나 참여자가 바뀔 때만 다시 계산한다 (토스트·포커스 변경 때는 재사용)
+  const { overlap, top } = useMemo(() => {
+    if (!meeting) return { overlap: new Map(), top: [] }
+    const all = members.map(m => ({ user_id: m.user_id, slots: m.user_id === me ? [...mine] : (avail[m.user_id] ?? []) }))
+    const overlap = countOverlap(meeting, all)
+    return { overlap, top: topSlots(meeting, overlap) }
+  }, [meeting, members, avail, mine, me])
+
   // ── 화면 ──
   const Toast = () => toast && <div className="fixed bottom-4 left-1/2 -translate-x-1/2 rounded bg-slate-800 px-4 py-2 text-sm text-white shadow">{toast}</div>
 
@@ -155,9 +187,6 @@ export default function Meeting({ user }) {
     </div>
   )
 
-  const all = members.map(m => ({ user_id: m.user_id, slots: m.user_id === me ? [...mine] : (avail[m.user_id] ?? []) }))
-  const overlap = countOverlap(meeting, all)
-  const top = topSlots(meeting, overlap)
   const name = uid => members.find(m => m.user_id === uid)?.nickname ?? '?'
   const confirmed = locked && { day: meeting.confirmed_day, start: meeting.confirmed_start, end: meeting.confirmed_end }
   const focusUsers = focus ? overlap.get(focus) ?? [] : []
@@ -187,12 +216,13 @@ export default function Meeting({ user }) {
       {confirmMode && (
         <div className="flex flex-wrap items-center gap-3 rounded-lg bg-amber-50 p-3 text-sm">
           {sel ? <>선택: <b>{rangeText(sel)}</b> <button onClick={confirm} className="rounded bg-amber-500 px-3 py-1 text-white">이 시간으로 확정</button></>
-            : '표에서 같은 날의 시간을 드래그하거나, 아래 추천 시간을 눌러 고르세요.'}
+            : '표에서 같은 날의 시간을 드래그(모바일은 시작·끝 칸을 차례로 탭)하거나, 추천 시간을 눌러 고르세요.'}
         </div>
       )}
-      {!locked && !confirmMode && <p className="text-sm text-slate-500">가능한 시간을 클릭하거나 드래그해서 칠하세요. 파란 테두리가 내 시간, 초록색이 진할수록 많은 사람이 가능해요.</p>}
+      {!locked && !confirmMode && <p className="text-sm text-slate-500">가능한 시간을 클릭·드래그(모바일은 탭)해서 칠하세요. 파란 테두리가 내 시간, 초록색이 진할수록 많은 사람이 가능해요.</p>}
 
-      <div className="flex flex-col gap-4 lg:flex-row">
+      {/* 모바일에서는 추천·참여자를 긴 표 위에 둔다 (R2-2) */}
+      <div className="flex flex-col-reverse gap-4 lg:flex-row">
         <Grid meeting={meeting} overlap={overlap} total={Math.max(members.length, 1)} mine={mine}
           sel={sel} confirmed={confirmed} locked={locked && !confirmMode}
           onDown={onDown} onMove={onMove} onFocus={setFocus} />

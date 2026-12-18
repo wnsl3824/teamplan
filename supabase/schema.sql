@@ -42,7 +42,7 @@ create table public.members (
 create table public.availability (
   meeting_id uuid,
   user_id uuid default auth.uid(),
-  slots text[] not null default '{}',
+  slots text[] not null default '{}' check (cardinality(slots) <= 672),  -- 14일 × 48칸. 무한히 큰 배열 저장 방지 (R1-6)
   updated_at timestamptz not null default now(),
   primary key (meeting_id, user_id),
   foreign key (meeting_id, user_id) references public.members on delete cascade  -- 참여자만 칠할 수 있다

@@ -21,8 +21,14 @@ export default function Grid({ meeting, overlap, total, mine, sel, confirmed, lo
           </tr>
         </thead>
         <tbody
-          // 터치에서도 드래그로 칠할 수 있게 칸 위에서는 스크롤을 막는다. 가로 스크롤은 머리글·시간 열에서.
-          onPointerDown={e => { const c = cellFrom(e); if (c) { e.preventDefault(); onDown(c); onFocus(c.key) } }}
+          // 마우스: 누른 채 드래그로 칠하기. 터치: 스크롤을 살리고 탭으로 칠하기 (R2-1)
+          onPointerDown={e => {
+            const c = cellFrom(e)
+            if (!c) return
+            if (e.pointerType !== 'touch') e.preventDefault() // 드래그 중 글자 선택 방지
+            onDown({ ...c, touch: e.pointerType === 'touch' })
+            onFocus(c.key)
+          }}
           onPointerMove={e => { const c = cellFrom(e); if (c) { onMove(c); onFocus(c.key) } }}
         >
           {ts.map(t => (
@@ -39,7 +45,7 @@ export default function Grid({ meeting, overlap, total, mine, sel, confirmed, lo
                 return (
                   <td key={d} data-key={key} data-day={d} data-t={t}
                     title={`${dayLabel(d)} ${fmt(t)} · ${n}명`}
-                    style={{ backgroundColor: n ? `rgba(16,185,129,${0.15 + 0.85 * n / total})` : undefined, touchAction: 'none' }}
+                    style={{ backgroundColor: n ? `rgba(16,185,129,${0.15 + 0.85 * n / total})` : undefined }}
                     className={`h-6 w-14 min-w-10 rounded-sm border border-slate-200 ${ring} ${locked ? 'cursor-not-allowed' : 'cursor-pointer'}`} />
                 )
               })}

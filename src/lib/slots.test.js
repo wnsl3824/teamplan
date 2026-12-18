@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest'
+import { safeNext } from './safeNext.js'
 import { buildDays, buildSlots, countOverlap, topSlots, validateMeeting } from './slots.js'
 
 const base = { title: '발표 준비', type: 'dates', from: '2026-12-22', to: '2026-12-26', weekdays: [], start_min: 540, end_min: 1320 }
@@ -83,5 +84,12 @@ describe('topSlots (FR-07)', () => {
       { user_id: 'b', slots: ['MON 11:00', 'MON 11:30'] },
     ])
     expect(topSlots(mm, o).map(t => t.users)).toEqual([['a'], ['b']])
+  })
+})
+
+describe('safeNext (FR-03 로그인 후 복귀)', () => {
+  it('앱 안의 경로만 허용하고 외부 주소는 / 로 바꾼다', () => {
+    expect(safeNext('/m/abc')).toBe('/m/abc')
+    for (const bad of [null, '', 'https://evil.com', '//evil.com', '/\\evil.com']) expect(safeNext(bad)).toBe('/')
   })
 })

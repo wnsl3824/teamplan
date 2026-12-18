@@ -1,13 +1,12 @@
 import { useEffect, useState } from 'react'
 import { Routes, Route, Navigate, Link, useLocation, useSearchParams } from 'react-router-dom'
 import { supabase } from './lib/supabase'
+import { safeNext } from './lib/safeNext'
 import Login from './pages/Login'
 import Home from './pages/Home'
 import NewMeeting from './pages/NewMeeting'
 import Meeting from './pages/Meeting'
 
-// 로그인 후 돌아갈 주소: 같은 사이트 경로만 허용 (외부 주소로 튕기는 것 방지)
-const safeNext = n => (n?.startsWith('/') && !n.startsWith('//') ? n : '/')
 
 function Guard({ user, children }) {
   const loc = useLocation()
