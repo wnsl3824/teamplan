@@ -2,7 +2,7 @@
 export const WEEKDAYS = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN']
 const KO = { MON: '월', TUE: '화', WED: '수', THU: '목', FRI: '금', SAT: '토', SUN: '일' }
 export const STEP = 30
-export const MAX_DAYS = 14
+export const MAX_DAYS = 31 // CR-01 (이전 14)
 
 const pad = n => String(n).padStart(2, '0')
 export const fmt = min => `${pad(Math.floor(min / 60))}:${pad(min % 60)}`
@@ -79,3 +79,15 @@ export function validateMeeting(f) {
   if (!(f.start_min < f.end_min)) errors.time = '끝 시각은 시작 시각보다 늦어야 해요.'
   return { ok: Object.keys(errors).length === 0, errors }
 }
+
+// FR-10: 기존 모임을 폼 값으로 (만들기 폼 재사용)
+export function formFromMeeting(m) {
+  const dates = m.type === 'dates'
+  return {
+    title: m.title, type: m.type, start_min: m.start_min, end_min: m.end_min,
+    from: dates ? m.days[0] : '', to: dates ? m.days.at(-1) : '', weekdays: dates ? [] : m.days,
+  }
+}
+
+// 확정된 모임은 기간·시간을 바꾸면 확정 구간이 범위 밖이 될 수 있어 제목만 허용
+export const editableFields = m => ({ title: true, range: m.status === 'open' })

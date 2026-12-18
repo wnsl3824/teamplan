@@ -4,7 +4,7 @@ import { supabase } from './lib/supabase'
 import { safeNext } from './lib/safeNext'
 import Login from './pages/Login'
 import Home from './pages/Home'
-import NewMeeting from './pages/NewMeeting'
+import MeetingForm from './pages/MeetingForm'
 import Meeting from './pages/Meeting'
 
 
@@ -42,7 +42,8 @@ export default function App() {
       <Routes>
         <Route path="/login" element={<LoginRoute user={user} />} />
         <Route path="/" element={<Guard user={user}><Home user={user} /></Guard>} />
-        <Route path="/new" element={<Guard user={user}><NewMeeting user={user} /></Guard>} />
+        <Route path="/new" element={<Guard user={user}><MeetingForm user={user} /></Guard>} />
+        <Route path="/m/:id/edit" element={<Guard user={user}><MeetingForm user={user} /></Guard>} />
         <Route path="/m/:id" element={<Guard user={user}><Meeting user={user} /></Guard>} />
         <Route path="*" element={<Navigate replace to="/" />} />
       </Routes>

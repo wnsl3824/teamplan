@@ -204,6 +204,7 @@ export default function Meeting({ user }) {
             </button>
           )}
           {isHost && locked && <button onClick={unconfirm} className="rounded bg-amber-100 px-3 py-1">확정 취소</button>}
+          {isHost && <Link to={`/m/${id}/edit`} className="rounded bg-slate-200 px-3 py-1">수정</Link>}
           {isHost && <button onClick={remove} className="rounded bg-red-100 px-3 py-1 text-red-700">삭제</button>}
         </div>
       </div>

@@ -14,7 +14,7 @@ create table public.meetings (
   id uuid primary key default gen_random_uuid(),
   title text not null check (char_length(trim(title)) between 1 and 50),
   type text not null check (type in ('dates', 'weekly')),
-  days text[] not null check (cardinality(days) between 1 and 14),
+  days text[] not null check (cardinality(days) between 1 and 31)  -- CR-01,
   start_min int not null check (start_min >= 0 and start_min % 30 = 0),
   end_min int not null check (end_min <= 1440 and end_min % 30 = 0),
   host_id uuid not null default auth.uid() references public.profiles on delete cascade,
@@ -42,7 +42,7 @@ create table public.members (
 create table public.availability (
   meeting_id uuid,
   user_id uuid default auth.uid(),
-  slots text[] not null default '{}' check (cardinality(slots) <= 672),  -- 14일 × 48칸. 무한히 큰 배열 저장 방지 (R1-6)
+  slots text[] not null default '{}' check (cardinality(slots) <= 1488),  -- 31일 × 48칸 (CR-01). 무한히 큰 배열 저장 방지 (R1-6)
   updated_at timestamptz not null default now(),
   primary key (meeting_id, user_id),
   foreign key (meeting_id, user_id) references public.members on delete cascade  -- 참여자만 칠할 수 있다

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { safeNext } from './safeNext.js'
-import { buildDays, buildSlots, countOverlap, topSlots, validateMeeting } from './slots.js'
+import { buildDays, buildSlots, countOverlap, topSlots, validateMeeting, formFromMeeting, editableFields } from './slots.js'
 
 const base = { title: '발표 준비', type: 'dates', from: '2026-12-22', to: '2026-12-26', weekdays: [], start_min: 540, end_min: 1320 }
 
@@ -10,9 +10,9 @@ describe('validateMeeting (FR-02)', () => {
     expect(validateMeeting({ ...base, title: 'a'.repeat(51) }).errors.title).toBeTruthy()
     expect(validateMeeting({ ...base, title: 'a'.repeat(50) }).ok).toBe(true)
   })
-  it('TC-02 날짜 범위 14일 통과, 15일 오류, 끝<시작 오류', () => {
-    expect(validateMeeting({ ...base, from: '2026-12-01', to: '2026-12-14' }).ok).toBe(true)
-    expect(validateMeeting({ ...base, from: '2026-12-01', to: '2026-12-15' }).errors.days).toBeTruthy()
+  it('TC-02 날짜 범위 31일 통과, 32일 오류, 끝<시작 오류 (CR-01)', () => {
+    expect(validateMeeting({ ...base, from: '2026-12-01', to: '2026-12-31' }).ok).toBe(true)
+    expect(validateMeeting({ ...base, from: '2026-12-01', to: '2027-01-01' }).errors.days).toBeTruthy()
     expect(validateMeeting({ ...base, from: '2026-12-10', to: '2026-12-09' }).errors.days).toBeTruthy()
   })
   it('TC-03 시작=끝, 시작>끝 오류', () => {
@@ -91,5 +91,21 @@ describe('safeNext (FR-03 로그인 후 복귀)', () => {
   it('앱 안의 경로만 허용하고 외부 주소는 / 로 바꾼다', () => {
     expect(safeNext('/m/abc')).toBe('/m/abc')
     for (const bad of [null, '', 'https://evil.com', '//evil.com', '/\\evil.com']) expect(safeNext(bad)).toBe('/')
+  })
+})
+
+describe('모임 수정 (FR-10)', () => {
+  it('TC-26 기존 모임 → 폼 → days 왕복이 같다 (날짜·요일)', () => {
+    const d = { title: 't', type: 'dates', days: ['2026-12-30', '2026-12-31', '2027-01-01'], start_min: 600, end_min: 720 }
+    const w = { title: 't', type: 'weekly', days: ['MON', 'FRI'], start_min: 600, end_min: 720 }
+    for (const m of [d, w]) {
+      const f = formFromMeeting(m)
+      expect(buildDays(f)).toEqual(m.days)
+      expect(validateMeeting(f).ok).toBe(true)
+    }
+  })
+  it('TC-26 모집 중이면 전부, 확정되면 제목만 수정 가능', () => {
+    expect(editableFields({ status: 'open' })).toEqual({ title: true, range: true })
+    expect(editableFields({ status: 'confirmed' })).toEqual({ title: true, range: false })
   })
 })

@@ -20,6 +20,7 @@
 | `/` | 내 모임 목록 | FR-08 | `/login` |
 | `/new` | 모임 만들기 | FR-02 | `/login` |
 | `/m/:id` | 모임 보드: 참여하기 → 칠하기·히트맵·명단·추천·확정·삭제 | FR-03–07, 09 | `/login?next=/m/:id` |
+| `/m/:id/edit` | 모임 수정 (만들기 폼 재사용, 방장만) | FR-10 | `/login?next=/m/:id/edit` |
 
 ## 3. 데이터 구조
 
@@ -68,13 +69,16 @@ availability  meeting_id → meetings (on delete cascade) · user_id → profile
 | open | 확정 | 방장 아님 | open | 거부 (버튼 없음 + RLS) |
 | confirmed | 칸 칠하기 | 누구든 | confirmed | 거부 (UI 잠금 + RLS) |
 | confirmed | 확정 취소 | 방장 | open | confirmed_* null, 잠금 해제 |
+| open | 수정(제목·기간·시간) | 방장 | open | 범위 밖 칸은 표시·계산 제외(기록은 보존), 모두의 표 실시간 갱신 / RLS: 방장만 UPDATE |
+| confirmed | 수정(제목만) | 방장 | confirmed | 기간·시간 입력은 잠금 — 바꾸려면 확정 취소 먼저 (DB 제약: 확정 구간은 모임 범위 안) |
+| any | 수정 | 방장 아님 | (변화 없음) | 거부 (화면 안내 + RLS) |
 | any | 모임 삭제 | 방장 | (삭제) | members·availability cascade 삭제 |
 
 ## 6. 핵심 로직 (`src/lib/slots.js`, 순수 함수)
 
 | 함수 | 입력 → 출력 | 규칙 |
 |---|---|---|
-| `buildDays(type, input)` | 날짜 범위 또는 요일 선택 → `days[]` | 날짜 범위 최대 14일, 요일은 MON–SUN 순서로 정렬 |
+| `buildDays(type, input)` | 날짜 범위 또는 요일 선택 → `days[]` | 날짜 범위 최대 31일(CR-01), 요일은 MON–SUN 순서로 정렬 |
 | `buildSlots(meeting)` | 모임 → 칸 키 2차원 배열 `[day][time]` | `start_min`부터 `end_min` 미만까지 30분 간격 |
 | `countOverlap(meeting, availabilities)` | `[{user_id, slots}]` → `Map<key, user_id[]>` | 모임 범위 밖 키는 무시 |
 | `topSlots(meeting, overlap, n=3)` | → `[{day, start, end, count, users}]` | 하루 안에서 **같은 사람들**이 이어지는 구간(→ §10); 정렬: 인원↓ → 길이↓ → 날짜·시각↑; 0명 구간 제외 |

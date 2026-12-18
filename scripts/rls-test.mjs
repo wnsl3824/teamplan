@@ -57,6 +57,12 @@ check('TC-14', 'C(비참여자)가 칸 읽기 → 0행', denied(r), why(r))
 r = await B.sb.from('meetings').delete().eq('id', mid).select()
 check('TC-15', 'B(참여자)가 모임 삭제 → 거부', denied(r), why(r))
 
+// TC-27 참여자가 수정 (FR-10)
+r = await B.sb.from('meetings').update({ title: '남이 바꾼 제목' }).eq('id', mid).select()
+check('TC-27', 'B(참여자)가 제목 수정 → 거부', denied(r), why(r))
+r = await A.sb.from('meetings').update({ title: '권한 테스트(수정됨)', days: ['MON', 'TUE'] }).eq('id', mid).select()
+check('정상', 'A(방장)가 제목·요일 수정', r.data?.length === 1, why(r))
+
 // TC-16 비로그인
 r = await anon.from('meetings').select('*')
 check('TC-16', '비로그인이 모임 읽기 → 거부', denied(r), why(r))
